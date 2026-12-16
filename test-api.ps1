@@ -84,7 +84,12 @@ if (Test-Path $mysql) {
              "DELETE FROM sp_config WHERE config_key='test.key.a';" +
              "DELETE FROM sp_notice WHERE title LIKE 'TestNoticeA%';" +
              "DELETE FROM sp_repair_log WHERE order_id IN (SELECT id FROM sp_repair_order WHERE title LIKE 'TestRepairA%');" +
-             "DELETE FROM sp_repair_order WHERE title LIKE 'TestRepairA%';"
+             "DELETE FROM sp_repair_order WHERE title LIKE 'TestRepairA%';" +
+             "DELETE a FROM sp_exam_answer a JOIN sp_exam_record r ON r.id = a.record_id WHERE r.paper_id IN (SELECT id FROM sp_exam_paper WHERE title LIKE 'TestPaperA%');" +
+             "DELETE FROM sp_exam_record WHERE paper_id IN (SELECT id FROM sp_exam_paper WHERE title LIKE 'TestPaperA%');" +
+             "DELETE FROM sp_exam_paper_target WHERE paper_id IN (SELECT id FROM sp_exam_paper WHERE title LIKE 'TestPaperA%');" +
+             "DELETE FROM sp_exam_paper WHERE title LIKE 'TestPaperA%';" +
+             "DELETE FROM sp_exam_question WHERE content LIKE 'SmokeQ A%';"
     & $mysql -uroot -padmin shengnan_platform -e $purge 2>&1 | Out-Null
     "test data purged"
 }
@@ -242,7 +247,61 @@ if ($newRp) {
 } else { $script:fail++; $script:failList += "repair not found after create"; "FAIL  repair not found after create" }
 Remove-Item $pngPath -ErrorAction SilentlyContinue
 
-"=========== 14. LOGOUT ==========="
+"=========== 14. EXAM ==========="
+Call "exam question list" GET "/api/exam/question/list?pageNum=1&pageSize=10" $null 200
+Call "exam categories" GET "/api/exam/take/categories" $null 200
+$qc = Call "exam question create" POST "/api/exam/question" @{
+    content = "SmokeQ A 1+1等于几？"
+    type = 0
+    options = '[{"key":"A","text":"2"},{"key":"B","text":"3"},{"key":"C","text":"4"},{"key":"D","text":"5"}]'
+    answer = 'A'; analysis = "基础运算"; score = 5; difficulty = 1; category = "business"; isEnabled = $true
+} 200
+$newQid = if ($qc) { $qc.data } else { $null }
+if ($newQid) {
+    Call "exam question get" GET "/api/exam/question/$newQid" $null 200
+    Call "exam question update" PUT "/api/exam/question" @{ id = $newQid; content = "SmokeQ A 1+1等于几？（改）"; type = 0;
+        options = '[{"key":"A","text":"2"},{"key":"B","text":"3"},{"key":"C","text":"4"},{"key":"D","text":"5"}]'
+        answer = 'A'; score = 5; difficulty = 1; category = "business"; isEnabled = $true } 200
+
+    $pc = Call "exam paper create" POST "/api/exam/paper" @{
+        title = "TestPaperA"; description = "smoke"; category = "business"
+        duration = 30; passScore = 3; allowAttempts = 2; questionIds = @($newQid)
+    } 200
+    $paperId = if ($pc) { $pc.data } else { $null }
+    if ($paperId) {
+        Call "exam paper get" GET "/api/exam/paper/$paperId" $null 200
+        Call "exam paper options" GET "/api/exam/paper/options" $null 200
+        Call "exam paper publish" POST "/api/exam/paper/$paperId/publish" @{ targets = @(@{ type = "account"; id = 1 }) } 200
+        $tl = Call "exam take list" GET "/api/exam/take/list" $null 200
+        $row = ($tl.data | Where-Object { $_.id -eq $paperId } | Select-Object -First 1)
+        if ($row) { $script:pass++; "PASS  exam take list contains new paper  [remain=$($row.remain)]" }
+        else { $script:fail++; $script:failList += "exam take list missing paper"; "FAIL  exam take list missing paper" }
+
+        $st = Call "exam start" POST "/api/exam/take/$paperId/start" $null 200
+        $recordId = if ($st -and $st.data) { $st.data.recordId } else { $null }
+        if ($recordId) {
+            $answers = @{ $newQid = "A" }
+            Call "exam save answers" POST "/api/exam/take/$recordId/save" @{ answers = $answers } 200
+            $sub = Call "exam submit" POST "/api/exam/take/$recordId/submit" @{ answers = $answers } 200
+            if ($sub -and $sub.data.status -eq 1 -and $sub.data.score -eq 5) {
+                $script:pass++; "PASS  exam graded score=$($sub.data.score) pass=$($sub.data.passFlag)"
+            } else { $script:fail++; $script:failList += "exam grading mismatch: status=$($sub.data.status) score=$($sub.data.score)"; "FAIL  exam grading mismatch  [status=$($sub.data.status) score=$($sub.data.score)]" }
+            Call "exam my records" GET "/api/exam/take/records?pageNum=1&pageSize=10" $null 200
+            Call "exam my record detail" GET "/api/exam/take/records/$recordId" $null 200
+            Call "exam record list" GET "/api/exam/record/list?pageNum=1&pageSize=10&paperId=$paperId" $null 200
+            Call "exam record stat" GET "/api/exam/record/stat?paperId=$paperId" $null 200
+            Call "exam record detail" GET "/api/exam/record/$recordId" $null 200
+            Call "exam record delete" DELETE "/api/exam/record/$recordId" $null 200
+        } else { $script:fail++; $script:failList += "exam start returned no recordId"; "FAIL  exam start returned no recordId" }
+
+        Call "exam paper revoke" POST "/api/exam/paper/$paperId/revoke" $null 200
+        Call "exam paper delete" DELETE "/api/exam/paper/$paperId" $null 200
+    } else { $script:fail++; $script:failList += "exam paper not created"; "FAIL  exam paper not created" }
+
+    Call "exam question delete" DELETE "/api/exam/question/$newQid" $null 200
+} else { $script:fail++; $script:failList += "exam question not created"; "FAIL  exam question not created" }
+
+"=========== 15. LOGOUT ==========="
 Call "logout" POST "/api/auth/logout" $null 200
 Call "after logout auth/info denied" GET "/api/auth/info" $null 401
 

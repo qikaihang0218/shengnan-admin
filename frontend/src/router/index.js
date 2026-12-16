@@ -24,7 +24,11 @@ const componentMap = {
   'monitor/operation-log/index': () => import('../views/monitor/operation-log/index.vue'),
   'monitor/job/index': () => import('../views/monitor/job/index.vue'),
   'monitor/file/index': () => import('../views/monitor/file/index.vue'),
-  'repair/order/index': () => import('../views/repair/order/index.vue')
+  'repair/order/index': () => import('../views/repair/order/index.vue'),
+  'exam/question/index': () => import('../views/exam/question/index.vue'),
+  'exam/paper/index': () => import('../views/exam/paper/index.vue'),
+  'exam/my/index': () => import('../views/exam/my/index.vue'),
+  'exam/record/index': () => import('../views/exam/record/index.vue')
 }
 
 // 把后端菜单树转换成 Vue Router 路由：所有顶级菜单统一套 Layout 外壳

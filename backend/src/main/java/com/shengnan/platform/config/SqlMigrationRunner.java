@@ -90,18 +90,30 @@ public class SqlMigrationRunner implements ApplicationRunner {
     private List<SqlScript> loadScripts() throws IOException {
         List<SqlScript> list = new ArrayList<>();
 
-        Path dir = Paths.get(scriptDir).toAbsolutePath().normalize();
-        if (Files.isDirectory(dir)) {
+        // scriptDir 支持逗号/分号分隔的多个候选目录，先找到哪个用哪个
+        for (String candidate : scriptDir.split("[,;]")) {
+            String trimmed = candidate.trim();
+            if (trimmed.isEmpty()) continue;
+            Path dir = Paths.get(trimmed).toAbsolutePath().normalize();
+            if (!Files.isDirectory(dir)) {
+                log.warn("[SQL] 自定义 SQL 目录不存在，已跳过：{}", dir);
+                continue;
+            }
+            int before = list.size();
             try (Stream<Path> stream = Files.walk(dir, 1)) {
                 for (Path p : stream.filter(Files::isRegularFile)
                         .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".sql"))
                         .collect(Collectors.toList())) {
-                    list.add(new SqlScript(p.getFileName().toString(),
+                    String name = p.getFileName().toString();
+                    if (list.stream().anyMatch(s -> s.name.equals(name))) continue;
+                    list.add(new SqlScript(name,
                             new String(Files.readAllBytes(p), StandardCharsets.UTF_8)));
                 }
             }
-        } else {
-            log.warn("[SQL] 自定义 SQL 目录不存在，已跳过：{}", dir);
+            if (list.size() > before) {
+                log.info("[SQL] 已从自定义 SQL 目录加载 {} 个脚本：{}", list.size() - before, dir);
+                break;
+            }
         }
 
         if (list.isEmpty()) {
