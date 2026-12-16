@@ -125,6 +125,8 @@ mysql -uroot -p --default-character-set=utf8mb4 shengnan_platform < backend/src/
 
 考生视角，权限仅需 `exam:take`，普通账号即可作答。
 
+![我的考试列表](docs/images/exam-my.png)
+
 - 列表展示「未开始 / 进行中 / 已交卷 / 次数已用完」以及每次考试的成绩与是否通过。
 - **开始考试**即生成一条答卷记录，同时按试卷题目快照出逐题记录（题干、题型、分值、正确答案全部落库，题库后续修改不影响历史成绩）。
 - **倒计时**取自服务端 `expireTime`，前端倒计时归零自动交卷；`已答 n / 总题数` 实时统计。
@@ -142,6 +144,9 @@ mysql -uroot -p --default-character-set=utf8mb4 shengnan_platform < backend/src/
 - **成绩记录**：按考试、状态、是否通过、考生姓名/账号筛选；列出次数、得分/总分、正确率、用时、交卷方式（手动 / 超时自动）。
   - **解析**抽屉逐题还原：考生答案、正确答案、本题得分、答案解析，正确项绿色高亮，含完整考试元信息（部门、第几次、开始/交卷时间、用时、交卷方式）。
 - **统计报表**：可选定单份试卷或统计全部已交卷记录，输出交卷人次、参考人数、平均分、最高分、最低分、通过率、分数段分布（60 以下 / 60-69 / … / 90 以上条形图）与**每题答对率**（识别讲错率高的题目，答对率 100% 的行带对勾标记）。
+
+![成绩记录列表](docs/images/exam-record.png)
+![逐题解析抽屉](docs/images/exam-detail.png)
 - 判分规则：单选/判断全对得分；多选须与正确答案完全一致，错选多选均不得分；填空逐空比对，命中任一同义答案即视为该空正确，所有空正确才得分。
 - 权限：`exam:record:list`（列表与解析）、`exam:record:stat`（统计报表）、`exam:record:delete`（删除成绩）
 
@@ -168,6 +173,27 @@ mysql -uroot -p --default-character-set=utf8mb4 shengnan_platform < backend/src/
 | `sp_exam_record` | 答卷：第几次、状态、开始/截止时间、交卷时间、用时、得分、是否通过、交卷方式 |
 | `sp_exam_answer` | 逐题作答：题型与正确答案快照、考生答案、本题分值与得分 |
 
+### 界面体验
+
+#### 登录页
+
+![登录页](docs/images/login.jpg)
+
+- **动态背景**：独立组件 `frontend/src/components/StarryBackdrop.vue`，Canvas 绘制三段径向渐变打底 + 暖色光斑 + 暗角；星星、吊饰、纸飞机、手绘涂鸦与左下立体星星随鼠标视差缓慢漂浮、摆动、自转。右上角时钟区域的吊饰会自动收短，避让时间文字。
+- **实时时钟**：右上角手写体大号时间 + 秒 + 英文星期 + 日期。
+- **登录卡片**：半透明 + 背景模糊 + 进场动画，输入框聚焦有光圈，验证码悬停微动；覆盖 Element Plus 暗色变量，保证暗夜主题下文字可读。
+- **降级与适配**：`ResizeObserver` 自适应尺寸；`prefers-reduced-motion` 下停掉全部动效只保留静态画面；窄屏（< 700px）隐藏装饰元素。
+
+#### 工作台
+
+![工作台](docs/images/dashboard.jpg)
+
+- **问候横幅**：按时段切换「早上好 / 中午好 / 下午好 / 晚上好 / 夜深了」，展示账号名、数据范围与角色中文名，右侧为秒级实时日期时间和纸飞机虚线装饰，配色全部取自主题渐变变量。
+- **统计卡片**：渐变图标 + 同图标超淡水印 + 大号数字（登录后从旧值滚动到新值），悬停上浮并展开底部主色条；`prefers-reduced-motion` 下取消滚动动画。
+- **通知公告**：整行可点展开正文，Markdown 安全渲染，无通知时展示空状态。
+- **快捷入口**：从动态路由自动提取可见叶子菜单（最多 8 个，跳过工作台），点击直达对应页面。
+- **响应式**：1100px 以下双栏转单栏，700px 以下隐藏横幅装饰并压缩卡片间距。
+
 ## 文档
 
 - **用户操作手册**：[docs/USER_GUIDE.md](docs/USER_GUIDE.md)
@@ -178,9 +204,10 @@ mysql -uroot -p --default-character-set=utf8mb4 shengnan_platform < backend/src/
 ```
 shengnan-admin/
 ├── backend/    # Spring Boot 后端
-│   └── src/main/resources/sql/   # init.sql（全量表）/ notice.sql（增量升级）
+│   └── src/main/resources/sql/   # init.sql（全量表）/ notice.sql、exam.sql（增量升级）
 ├── frontend/   # Vue 3 前端
-├── docs/       # 用户手册 + 开发文档
+├── sql/        # 外置自定义 SQL，启动时自动执行（V1__xxx.sql 按文件名顺序）
+├── docs/       # 用户手册 + 开发文档 + 截图
 ├── LICENSE     # MIT 许可证
 └── README.md
 ```
